@@ -1,0 +1,23 @@
+--- a/policies/vla_jepa/configuration_vla_jepa.py
++++ b/policies/vla_jepa/configuration_vla_jepa.py
+@@ -84,10 +84,17 @@
+     repeated_diffusion_steps: int = 8  # independent noise draws per batch item (CogACT-style)
+ 
+     resize_images_to: tuple[int, int] | None = None
+-    binarize_gripper_action: bool = True
+-    pre_snap_gripper_action: bool = True
++    # Gripper post-processing is OFF by default: most embodiments (e.g. Trossen WidowX AI) use a
++    # position-controlled gripper carriage measured in meters, which must stay continuous and be
++    # un-normalized like any other action dim. Enable these only for embodiments whose gripper
++    # expects a binary/normalized open-close command.
++    binarize_gripper_action: bool = False
++    pre_snap_gripper_action: bool = False
+     clip_normalized_actions: bool = True
+-    gripper_dim: int = 6
++    # Index (or indices) of the gripper dimension(s) within the action vector. Use a single int
++    # for a one-arm robot (e.g. 6) or a list for multi-arm robots (e.g. [6, 13] for a 7-DoF
++    # bimanual setup). Only used when binarize/pre_snap gripper processing is enabled.
++    gripper_dim: int | list[int] = 6
+     gripper_threshold: float = 0.5
+     torch_dtype: str = "bfloat16"
+ 

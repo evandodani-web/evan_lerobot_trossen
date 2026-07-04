@@ -1,0 +1,73 @@
+--- a/policies/vla_jepa/modeling_vla_jepa.py
++++ b/policies/vla_jepa/modeling_vla_jepa.py
+@@ -552,12 +552,66 @@
+         logs["loss"] = total_loss.detach().item()
+         return total_loss, logs
+ 
+-    def get_optim_params(self) -> dict:
+-        return self.model.parameters()
++    def get_optim_params(self) -> list[dict]:
++        """
++        Two-group LR schedule matching the VLA-JEPA paper:
++          - Qwen VLM backbone + JEPA world-model predictor: optimizer_lr       (e.g. 1e-5)
++          - DiT action head (action_model.*):                optimizer_lr * 10  (e.g. 1e-4)
++
++        ``optimizer_lr`` is set via --policy.optimizer_lr and flows into AdamWConfig.
++        PyTorch AdamW uses each group's own ``lr`` key, so the global lr in AdamWConfig
++        serves as a fallback only (never reached here since both groups set it explicitly).
++        """
++        backbone_lr = self.config.optimizer_lr
++        action_head_lr = self.config.optimizer_lr * 10
++
++        backbone_params: list = []
++        action_head_params: list = []
++
++        for name, p in self.model.named_parameters():
++            if not p.requires_grad:
++                continue
++            # Qwen VLM backbone and JEPA world-model predictor train at the low LR.
++            # video_encoder is frozen (requires_grad=False) so it never reaches here.
++            if name.startswith("qwen") or name.startswith("video_predictor"):
++                backbone_params.append(p)
++            else:
++                # action_model.* (DiT, action_encoder, action_decoder, state_encoder)
++                action_head_params.append(p)
++
++        return [
++            {"params": backbone_params, "lr": backbone_lr, "name": "backbone"},
++            {"params": action_head_params, "lr": action_head_lr, "name": "action_head"},
++        ]
+ 
+     @torch.no_grad()
+-    def predict_action_chunk(self, batch: dict[str, Tensor], noise: Tensor | None = None) -> Tensor:
+-        """LeRobot inference: convert → native predict → return as Tensor."""
++    def predict_action_chunk(
++        self,
++        batch: dict[str, Tensor],
++        noise: Tensor | None = None,
++        inference_delay: int | None = None,
++        prev_chunk_left_over: Tensor | None = None,
++    ) -> Tensor:
++        """LeRobot inference: convert → native predict → return as Tensor.
++
++        ``inference_delay`` and ``prev_chunk_left_over`` are accepted so the async
++        RTC inference engine (``--inference.type=rtc``) can call this method, but
++        they are intentionally ignored here: VLA-JEPA does not (yet) implement the
++        real-time-chunking inpainting that blends the previous chunk's leftover
++        prefix into the new chunk. Under RTC this gives plain async chunking — the
++        next chunk is computed in a background thread while the current one streams
++        to the robot — without the soft-masked boundary blending.
++
++        Use RTC **replace** mode (``--inference.rtc.enabled=true``), NOT append. This
++        policy re-predicts the same future horizon ``[t, t+chunk)`` from the current
++        observation on every call, and the RTC thread fires continuously, so append
++        mode balloons the queue with stale overlapping re-predictions (robot runs
++        open-loop on a ~seconds-old plan → large relative-target clamps and stop/go).
++        Replace mode discards the spent prefix and installs the fresh chunk, keeping
++        the queue bounded and current. Give it headroom by lowering ``--fps`` so
++        ``chunk - ceil(latency*fps) >= ceil(latency*fps)`` (e.g. fps=12 for a 7-step
++        chunk at ~0.25 s latency).
++        """
+         self.eval()
+         self._queues = populate_queues(self._queues, batch, exclude_keys=[ACTION])
+ 
