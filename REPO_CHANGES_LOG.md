@@ -66,15 +66,40 @@ Bimanual follower robot implementation.
 
 ### 1.4 `pyproject.toml`
 
-- **New dependency:** `lerobot[vla_jepa,dataset,training,intelrealsense]`.
+- **Core lerobot dependency** (always installed):
+  ```
+  lerobot[vla_jepa,dataset,training,intelrealsense,viz,hardware,matplotlib-dep]
+  ```
+  - `vla_jepa` — VLA-JEPA policy (transformers, diffusers, qwen-vl-utils).
+  - `dataset` + `training` — dataset tooling and wandb/accelerate for training.
+  - `intelrealsense` — Intel RealSense camera support.
+  - `viz` — `rerun-sdk`, required for `--display_data=true` in rollout commands.
+  - `hardware` — `pynput`, `pyserial`, `deepdiff` for keyboard teleop and calibration.
+  - `matplotlib-dep` — `matplotlib` + `contourpy` for `tools/plot_joint_torque.py`.
+  - These three were added to stop `uv sync` from silently uninstalling packages that had
+    drifted into the venv without being explicitly tracked.
+
+- **New `[project.optional-dependencies]` section:**
+  ```toml
+  [project.optional-dependencies]
+  molmoact2 = ["lerobot[molmoact2]"]
+  ```
+  Defines a root-level `molmoact2` extra so `uv sync --locked --extra molmoact2` resolves.
+  `lerobot[molmoact2]` pulls `peft` + `scipy` (plus `transformers`, which is already
+  installed via `vla_jepa`). Without this, uv errors with "Extra `molmoact2` is not defined
+  in the project's `optional-dependencies` table" because `--extra` always looks at the
+  *root* project, not at lerobot's own extras.
+
 - **New `[tool.uv]` section:** `constraint-dependencies = ["trossen-arm==1.9.3"]`.
 - **New source pin:** `lerobot = { git = "https://github.com/huggingface/lerobot.git", branch = "main" }`.
 
 ### 1.5 `uv.lock`
 
-- Regenerated to resolve the new `lerobot` git dependency and the `trossen-arm==1.9.3`
-  constraint (~998 lines changed). This is a machine-generated lockfile; it tracks the
-  `pyproject.toml` changes above.
+- Regenerated to resolve all of the above. Currently pins lerobot at git commit
+  `536b9621b2d8b0193be71508140701a18f79c953` (HuggingFace `main` as of ~2026-06-24).
+- **Important:** a future `uv lock` that pulls a newer `main` will bump the lerobot commit,
+  which means a subsequent `uv sync` will reinstall lerobot and **wipe the 4 hand-edits**
+  documented in Section 3. Re-apply them from the diffs in that section after any such sync.
 
 ---
 
@@ -401,8 +426,8 @@ for the older checkpoints above.
 | `config_bi_widowxai_follower.py` | modified | numpy import; clamp `None`→`1.0` both arms; multiplier `3.0`→`5.0`; add per-arm staged positions (default zeros) |
 | `config_widowxai_follower.py` | modified | clamp `5.0`→`2.0`; multiplier `3.0`→`5.0`; staged positions → zero pose |
 | `bi_widowxai_follower.py` | modified | pass staged positions into both sub-arm configs |
-| `pyproject.toml` | modified | add `lerobot[...]` dep, `trossen-arm==1.9.3` constraint, lerobot git source |
-| `uv.lock` | modified | regenerated for new deps |
+| `pyproject.toml` | modified | lerobot git dep with viz/hardware/matplotlib extras; `molmoact2` optional-dep; trossen-arm constraint |
+| `uv.lock` | modified | regenerated; pins lerobot at `536b9621`; adds peft, scipy, rerun-sdk, pynput, matplotlib, etc. |
 | `VLA_JEPA_ROLLOUT_NOTES.md` | new | VLA-JEPA rollout debugging notes |
 | `tools/` | new | diagnostic + plotting scripts and a plot |
 | `_train_view_samples/` | new | sample training camera frames |
