@@ -36,6 +36,7 @@ class BiWidowXAIFollowerRobot(Robot):
             include_velocity=config.include_velocity,
             include_effort=config.include_effort,
             include_external_effort=config.include_external_effort,
+            staged_positions=config.left_arm_staged_positions,
             cameras={},
         )
 
@@ -48,6 +49,7 @@ class BiWidowXAIFollowerRobot(Robot):
             include_velocity=config.include_velocity,
             include_effort=config.include_effort,
             include_external_effort=config.include_external_effort,
+            staged_positions=config.right_arm_staged_positions,
             cameras={},
         )
 

@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-
+import numpy as np
 from lerobot.cameras import CameraConfig
 from lerobot.robots.config import RobotConfig
 
@@ -14,8 +14,11 @@ class BiWidowXAIFollowerRobotConfig(RobotConfig):
     # `max_relative_target` limits the magnitude of the relative positional target vector for
     # safety purposes. Set this to a positive scalar to have the same value for all motors, or a
     # list that is the same length as the number of motors in your follower arms.
-    left_arm_max_relative_target: float | None = None
-    right_arm_max_relative_target: float | None = None
+    # A per-step clamp prevents the arm from lurching when a policy's first action target is far
+    # from the current pose (which can otherwise trip a motor/CAN over-speed fault).
+
+    left_arm_max_relative_target: float | None = 1.0
+    right_arm_max_relative_target: float | None = 1.0
 
     # Multiplier for computing minimum time (in seconds) for the arm to reach a target position.
     # The final goal time is computed as: min_time_to_move = multiplier / fps.
@@ -23,7 +26,7 @@ class BiWidowXAIFollowerRobotConfig(RobotConfig):
     # A larger multiplier results in smoother motion but with increased lag.
     # A recommended starting value is 3.0.
     # This value is shared between both arms.
-    min_time_to_move_multiplier: float = 3.0
+    min_time_to_move_multiplier: float = 5.0
 
     # Expected control loop rate in Hz (shared between both arms).
     loop_rate: int = 30
@@ -45,3 +48,24 @@ class BiWidowXAIFollowerRobotConfig(RobotConfig):
 
     # cameras (shared between both arms)
     cameras: dict[str, CameraConfig] = field(default_factory=dict)
+
+    # "Staged" positions in rad for the arm joints and m for the gripper carriage. Each arm moves
+    # to these positions when first started (and before being sent to the sleep position). The
+    # defaults match the bimanual transfer-cube dataset's resting "perch" start pose so that a
+    # deployed policy begins in-distribution. Order matches `joint_names`:
+    # [joint_0, joint_1, joint_2, joint_3, joint_4, joint_5, left_carriage_joint].
+
+    left_arm_staged_positions: list[float] = field(
+        default_factory=lambda: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    )
+    right_arm_staged_positions: list[float] = field(
+        default_factory=lambda: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    )
+
+    # left_arm_staged_positions: list[float] = field(
+    #     default_factory=lambda: [0, np.pi / 3, np.pi / 6, np.pi / 5, 0, 0, 0]
+    # )
+
+    # right_arm_staged_positions: list[float] = field(
+    #     default_factory=lambda: [0, np.pi / 3, np.pi / 6, np.pi / 5, 0, 0, 0]
+    # )
